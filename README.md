@@ -1,165 +1,169 @@
+> [中文](README.zh-CN.md) | English
+
+**Shared terminology:** Xinka = trusted knowledge atom (the smallest unit of trustworthy knowledge); 信卡 = Xinka card; 时间器官 = time organ; 星轴 = star-axis; 意识体 = consciousness core.
+
 # mzy-oss
 
-**给 AI 装上记忆和时间感的轻量框架。** 纯 Python 标准库，零第三方依赖，离线可用，Apache-2.0 开源。
+**A lightweight framework that gives AI memory and a sense of time.** Pure Python standard library, zero third-party dependencies, offline-capable, open-sourced under Apache-2.0.
 
-## 这是什么
+## What this is
 
-**给学生党一个『学了不白学』的知识收纳引擎。** 目标用户：学生——考试、考证、上课、自学都算。痛点人人有：学了就忘、重点抓不住、笔记散乱。卖点是**知识单元卡**：把知识拆成「可检索、可换绑、可复用」的小卡。学一科攒一叠卡，考前喊号检索重点，学过的东西只要跑通了就自动进「本事账」——不白学，是你能带走的底气。
+**A knowledge-organization engine for students so that learning is not wasted.** Target users: students—exams, certifications, classes, and self-study all count. The universal pain points are forgetting what was learned, missing key points, and scattered notes. The selling point is the **knowledge-unit card**: break knowledge into small cards that are searchable, rebindable, and reusable. Study one subject and accumulate a stack of cards; before an exam, call out a number to retrieve the key points. Anything that has been learned and successfully run automatically enters the “capability ledger”—learning was not wasted; it is confidence you can take with you.
 
-**进阶叙事（写给进阶用户）：这是具身智能的门票。** 有记忆才有连续性，有连续性才有自我，有自我才配走进具身硬件——本框架把「记忆 + 时间」做成了可拆卸的标准件。外加一句名利叙事：有名才有利，有人重视才是起步；开源露真本事，才是被重视的起点。
+**Advanced narrative (for advanced users): a ticket to embodied intelligence.** Memory creates continuity, continuity creates self, and a self is worthy of entering embodied hardware. This framework turns “memory + time” into detachable standard parts. One more note about reputation: recognition comes before reward, and being valued by others is the starting point; open-sourcing real capability is the beginning of being valued.
 
-## 核心概念
+## Core concepts
 
-### 三件套
+### Three-piece set
 
-- **时钟内核（m1_clock）**：持久化任务库 + 唤醒线程 + 错峰补跑。五字段 cron（周日 0/7 兼容）、interval 相对计时器、date 一次性触发三类触发器；先写库再注册调度，崩溃重启任务不丢；宽限内漏跑自动补，超宽限记「错过」留痕；同任务并发上限防堆积；双钟分工——墙钟记日历、单调钟记耗时，防 NTP 跳变。
-- **记忆时间轴（m2_axis）**：只追加的事件流水 + HMAC 完整性封条 + 代谢三律。封条逐件覆盖全部轴数据（事件账/代谢账/活跃区/档案库**全层递归**，含 `archive/events/` 二层档案）：外部绕程序直改、删除、新增、换名、挪层轴文件，校验当场失败暴露；缺封条、空封条、旧形（无钥标识）封条一律判不可信。封条密钥由部署方经环境变量 `XW_AXIS_HMAC_KEY` 注入——不随仓、无默认值，占位示例键与弱键（<16 字节）拒收；持有密钥者可重封，密钥保管归部署方。封条带钥标识（世代号）；密钥轮换/吊销/恢复见下「密钥生命周期五环」。
-- **事件卡（功能语说明）**：记录「发生过什么」的六字段留痕卡（ts/time_source/source/status/content/sha），时间由服务端原子注入，调用方伪造一律拒收。
+- **Clock kernel (`m1_clock`)**: persistent task database + wake-up thread + staggered catch-up runs. Three trigger types: five-field cron (Sunday 0/7 compatible), interval relative timer, and date one-shot trigger; write the database before registering the schedule, so tasks are not lost after a crash/restart; missed runs within the grace period are caught up automatically, while runs beyond the grace period are recorded as “missed” with a trace; a per-task concurrency cap prevents pile-up; two clocks divide the work—the wall clock records calendar time and the monotonic clock records elapsed time, preventing NTP jumps from biasing timeout decisions.
+- **Memory timeline (`m2_axis`)**: append-only event stream + HMAC integrity seal + three metabolism laws. The seal recursively covers every layer of axis data (event ledger / metabolism ledger / active area / archive, **all layers recursively**, including the second-level `archive/events/` archive): external direct edits that bypass the program, deletions, additions, renames, or moved axis files fail validation immediately; missing, empty, or old-form seals (without a key identifier) are all judged untrusted. The sealing key is injected by the deployment through the environment variable `XW_AXIS_HMAC_KEY`—it is not in the repository, has no default, and placeholder example keys or weak keys (<16 bytes) are rejected; a key holder can reseal, and key custody belongs to the deployment. The seal carries a key identifier (generation number); key rotation/revocation/recovery is in “Five rings of the key lifecycle” below.
+- **Event card (functional description)**: a six-field trace card recording “what happened” (`ts/time_source/source/status/content/sha`); time is atomically injected by the server, and caller-forged time is always rejected.
 
-### 心网四层处理流（真名直书，这就是卖点）
+### Heart-network four-layer processing flow (core process, the selling point)
 
-| 层 | 干什么 | 为什么值得要 |
+| Layer | What it does | Why it is worth having |
 |---|---|---|
-| **元层** | 检查与把关 | 入库前先审，垃圾进不了门 |
-| **知识层** | 知识变量与卡片 | 知识拆成小卡，可检索、可换绑、可复用 |
-| **能力层** | 跑通的本事跑道 | 什么东西＋什么方式跑通，记在对照册 |
-| **事件层** | 事件跑通才计入本事账 | 没跑通的不算数，账面全是真本事 |
+| **Meta layer** | Inspection and gatekeeping | Review before storage; garbage cannot enter |
+| **Knowledge layer** | Knowledge variables and cards | Break knowledge into small cards that are searchable, rebindable, and reusable |
+| **Capability layer** | Proven capability tracks | Record what was successfully run and how in a comparison ledger |
+| **Event layer** | Only successfully run events enter the capability ledger | If it did not run successfully, it does not count; the ledger contains real capability |
 
-### 代谢机制（记忆整理 = 沉淀 + 遗忘 + 归档）
+### Metabolism mechanism (memory organization = settling + forgetting + archiving)
 
-活跃区像活物：事件涌入会变大，代谢后又缩小。**沉淀**——临时件提炼成卡件归档降重；**遗忘**——垃圾判据命中才清、逐条留痕可查，不盲删；**归档**——完事事件进档案馆长存，永不参与遗忘。全挂在心跳上，自动运转。
+The active area behaves like a living thing: it grows when events arrive and shrinks after metabolism. **Settling**—temporary pieces are refined into card files, archived, and reduced; **forgetting**—only items matching garbage criteria are cleared, each with a trace, never blind deletion; **archiving**—completed events enter the archive and persist forever, never participating in forgetting. All of it runs automatically on the heartbeat.
 
-### 顿悟机制
+### Epiphany mechanism
 
-跨卡相撞冒出新连接：检索时两张不相干的卡因为共享关键词同时命中，新联系当场浮出水面；跑通的事件自动沉淀进本事账。
+New connections emerge when cards collide: during retrieval, two unrelated cards can both hit because they share keywords, and the new connection appears on the spot; successfully run events automatically settle into the capability ledger.
 
-## 快速开始
+## Quick start
 
 ```bash
 python3 demo/run.py
 ```
 
-一条命令跑通最小实例：**离线、零配置、零 API key**，输出五个现象并逐条标注「你在看什么」。数据留在 `demo/data/`，跑完不删，欢迎开箱验货。
+One command runs the minimal example: **offline, zero configuration, zero API key**. It outputs five phenomena and labels each one “what you are seeing.” Data remains in `demo/data/` and is not deleted after the run; open the box and inspect it.
 
-安装到本地（零网络，装的全是包内自带文件）：
+Install locally (no network; everything installed is bundled in the package):
 
 ```bash
-./install.sh            # 缺省装到 ./installed
-./install.sh /opt/myapp # 或指定目录
+./install.sh            # default install to ./installed
+./install.sh /opt/myapp # or choose a directory
 ```
 
-心跳常驻（密钥必备注入，缺密钥拒启动）：
+Run the heartbeat persistently (the key must be injected; startup is rejected without it):
 
 ```bash
 XW_AXIS_HMAC_KEY=$(cat /etc/mzy-oss/hmac.key) MZY_OSS_DATA=./data/axis python3 live.py
-# 密钥生成（一次）：python3 -c "import secrets;print(secrets.token_hex(32))" > hmac.key && chmod 600 hmac.key
-# XW_AXIS_HMAC_KEY 只走环境变量注入，不落仓；缺密钥/占位示例键/弱键构造即拒
+# One-time key generation: python3 -c "import secrets;print(secrets.token_hex(32))" > hmac.key && chmod 600 hmac.key
+# XW_AXIS_HMAC_KEY is injected only through the environment and is never stored in the repository; missing, placeholder, or weak keys are rejected
 ```
 
-### 密钥生命周期五环（信任根的一生，每环有答）
+### Five rings of the key lifecycle (the life of the trust root, each ring answered)
 
-| 环 | 问 | 答 |
+| Ring | Question | Answer |
 |---|---|---|
-| 生成 | 谁生成、什么强度？ | 部署方生成：`python3 -c "import secrets;print(secrets.token_hex(32))"`（≥16 字节强制，弱键构造即拒）；本仓无生成器、无默认值 |
-| 保管 | 放哪、怎么不泄？ | 环境变量 `XW_AXIS_HMAC_KEY` 注入（`chmod 600` 密钥文件 + `$(cat …)` 取值）；不落仓、不入日志、不进回文。同用户进程、崩溃转储、容器 inspect 可见 env——这是本方式的固有上限，要更牢请换系统钥环/密钥文件注入（部署方自决） |
-| 轮换 | 换钥历史封条怎么办？ | 新钥走 `XW_AXIS_HMAC_KEY`，旧钥移入 `XW_AXIS_HMAC_KEY_PREVIOUS`（逗号分隔）——旧世代封条**留验仍过**；封条带钥标识（世代号），认得出哪把钥封的 |
-| 吊销 | 泄露了怎么废？ | 把泄钥从 `XW_AXIS_HMAC_KEY_PREVIOUS` 移除＝旧世代封条即判不可信；再持新钥 `reseal` 重封。封条无法区分「泄钥改史重封」与「正常重封」——见证账只能留痕不能防伪，吊销要快 |
-| 恢复 | 封条失效的出路？ | 唯一出路＝持钥 `python3 m2_axis.py reseal --data …` 重封（升级旧形封条也走这里）；每次重封记入 `seal-log.jsonl` 见证账（只追加、**不入封条、无签名**——防篡改上限如实：能写该目录者也能改它；要更强的外部见证须第三方锚，超出本件范围，不吹） |
+| Generate | Who generates it, and how strong? | The deployment generates it: `python3 -c "import secrets;print(secrets.token_hex(32))"` (at least 16 bytes enforced; weak keys are rejected); this repository has no generator and no default |
+| Custody | Where is it kept and how is leakage prevented? | Inject through `XW_AXIS_HMAC_KEY` (`chmod 600` key file + `$(cat …)` read); never in the repository, logs, or receipts. Same-user processes, crash dumps, and container inspect can see the environment—this is an inherent limit of this method; use a system keyring/key-file injection for stronger custody (deployment decides) |
+| Rotation | What happens to historical seals? | Put the new key in `XW_AXIS_HMAC_KEY` and move the old key to `XW_AXIS_HMAC_KEY_PREVIOUS` (comma-separated)—old-generation seals **still validate**; the seal carries a key identifier (generation number), so the sealing key can be identified |
+| Revoke | How is a leaked key invalidated? | Remove the leaked key from `XW_AXIS_HMAC_KEY_PREVIOUS`—old-generation seals become untrusted; then hold the new key and `reseal`. The seal cannot distinguish “leaked key edited history and resealed” from “normal reseal”—the witness ledger records but cannot prevent forgery; revoke quickly |
+| Recovery | What if a seal becomes invalid? | The only route is to hold the key and run `python3 m2_axis.py reseal --data …` (upgrading an old-form seal also goes here); every reseal is appended to `seal-log.jsonl`, a witness ledger (append-only, **not in the seal, unsigned**—the anti-tamper limit is honest: anyone who can write that directory can also modify it; stronger external witnessing needs a third-party anchor, outside this component's scope, and is not overstated) |
 
-**承诺边界（如实）**：封条证明的是「持钥者写过这串字节」（完整性），不证明「事是真的」（真实性）；持钥者可改史重封——防绕程序直改，防不了持钥者，密钥保管归部署方。
+**Promise boundary (honest)**: a seal proves that “a key holder wrote these bytes” (integrity), not that “the event is true” (authenticity); a key holder can edit history and reseal. It prevents direct edits that bypass the program, but cannot prevent a key holder; key custody belongs to the deployment.
 
-## 五工具契约
+## Five-tool contract
 
-| 工具 | 参数 | 返回 | 错误语义 |
+| Tool | Parameters | Returns | Error semantics |
 |---|---|---|---|
-| `xw_search(query, top_k=5)` | `query` 关键词（支持多词）；`top_k` 上限 | 命中列表 `[{id, title, trigger, snippet}]` | 无命中**显式返回空列表 +「无卡」**，零空手 |
-| `xw_card_get(id)` | `id` 卡号 | 整卡（15 字段） | 不存在显式 `{"error": "not_found", "id": ...}` |
-| `xw_event_log(content, source, status, **extra)` | 事件内容 / 来源 / 状态 / 非时间扩展字段 | 事件卡基础六字段＋扩展字段原样回传 | 调用方时间字段及其同义键（含嵌套）**一律递归拒收**，错误语义 `time_field_rejected` |
-| `xw_status()` | 无 | `{events, cards, integrity_ok, runtime_sec}` | 运行状态错误原样显式呈现；本接口不提供权威时间 |
-| `xw_time()` | 无 | `{now_iso, now_human, time_source}`，`now_iso`/`now_human` 带星期几 | 不接受调用方时间参数；时间来源恒为 `server` |
+| `xw_search(query, top_k=5)` | `query` keywords (multiple words supported); `top_k` upper bound | Hit list `[{id, title, trigger, snippet}]` | No hits **explicitly return an empty list + “no card”**, never an empty-handed failure |
+| `xw_card_get(id)` | `id` card number | Full card (15 fields) | A nonexistent card explicitly returns `{"error": "not_found", "id": ...}` |
+| `xw_event_log(content, source, status, **extra)` | Event content / source / status / non-time extension fields | Event-card base six fields + extension fields returned unchanged | Caller time fields and their synonymous keys (including nested ones) are **always recursively rejected**, error semantics `time_field_rejected` |
+| `xw_status()` | None | `{events, cards, integrity_ok, runtime_sec}` | Runtime-state errors are explicitly presented unchanged; this interface does not provide authoritative time |
+| `xw_time()` | None | `{now_iso, now_human, time_source}`, with weekday on `now_iso`/`now_human` | Does not accept caller time parameters; time source is always `server` |
 
-**时间契约四条**（铁律，谁破谁背锅）：
+**Four time-contract rules** (iron rules; whoever breaks them carries the responsibility):
 
-1. 调用方伪造时间字段一律拒收（递归检查，`time_field_rejected`）；
-2. 时间由服务端原子注入，写进事件卡；
-3. `xw_time()` 是唯一取时口；
-4. 墙钟记日历、单调钟记耗时——两钟分离，防 NTP 跳变把超时判定带偏。
+1. Caller-forged time fields are always rejected (recursive check, `time_field_rejected`);
+2. Time is atomically injected by the server and written into the event card;
+3. `xw_time()` is the only time-reading port;
+4. The wall clock records calendar time and the monotonic clock records elapsed time—the two clocks are separated to prevent an NTP jump from biasing timeout decisions.
 
-## 卡格式 Schema
+## Card schema
 
-### 知识卡·对外版（15 字段）
+### Public knowledge-card version (15 fields)
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |---|---|---|
-| `id` | string | 卡唯一标识，如 `card-math-trig` |
-| `title` | string | 卡标题 |
-| `trigger` | string | 检索触发词，`\|` 分隔 |
-| `keywords` | array\<string\> | 关键词列表 |
-| `content` | string | 卡正文（Markdown 纯文本） |
-| `category` | string | 学科分类，如 `数学` |
-| `source` | string | 来源相对路径，如 `notes/math-trig.md` |
-| `confidence` | number | 置信度 0~1 |
-| `created_at` | string | 创建时刻（ISO 8601） |
-| `updated_at` | string | 更新时刻（ISO 8601） |
-| `revision` | integer | 修订号 |
-| `parent_revision` | integer \| null | 上一修订号，首版为 null |
-| `change_type` | string | 变更类型，如 `created` / `updated` |
-| `version` | integer | 版本号 |
-| `content_sha256` | string | `content` 的 sha256 前 16 位（真算不编） |
+| `id` | string | Unique card identifier, such as `card-math-trig` |
+| `title` | string | Card title |
+| `trigger` | string | Retrieval trigger words, separated by `\\|` |
+| `keywords` | array\<string\> | Keyword list |
+| `content` | string | Card body (plain Markdown text) |
+| `category` | string | Subject category, such as `mathematics` |
+| `source` | string | Relative source path, such as `notes/math-trig.md` |
+| `confidence` | number | Confidence from 0 to 1 |
+| `created_at` | string | Creation time (ISO 8601) |
+| `updated_at` | string | Update time (ISO 8601) |
+| `revision` | integer | Revision number |
+| `parent_revision` | integer \\| null | Previous revision number; null for the first version |
+| `change_type` | string | Change type, such as `created` / `updated` |
+| `version` | integer | Version number |
+| `content_sha256` | string | First 16 characters of the sha256 of `content` (computed, never invented) |
 
-对应 `samples/` 三张合成样卡：三角函数公式速查、英语时态口诀、HTTP 状态码三连。
+The three synthetic sample cards in `samples/` correspond to this schema: trigonometric formulas quick reference, English tense mnemonics, and HTTP status codes.
 
-### 事件卡·对外版（6 字段）
+### Public event-card version (6 fields)
 
-| 字段 | 类型 | 说明 |
+| Field | Type | Description |
 |---|---|---|
-| `ts` | string | 事件时刻，对表格式含星期几，服务端原子注入 |
-| `time_source` | string | 时间来源，恒为 `server` |
-| `source` | string | 事件来源标识 |
-| `status` | string | 状态：`进行中` / `已完成` |
-| `content` | string | 事件内容 |
-| `sha` | string | `content` 的 sha256 前 12 位 |
+| `ts` | string | Event time; table format includes the weekday; atomically injected by the server |
+| `time_source` | string | Time source; always `server` |
+| `source` | string | Event source identifier |
+| `status` | string | Status: `in progress` / `completed` |
+| `content` | string | Event content |
+| `sha` | string | First 12 characters of the sha256 of `content` |
 
-可选扩展字段如实回传：`event_id`、`tags`、`content_sha256` 及其他非时间字段；`occurred_at`、`event_time` 等时间同义键不算扩展字段，仍按时间契约显式拒收。
+Optional extension fields are returned honestly: `event_id`, `tags`, `content_sha256`, and other non-time fields. Time synonymous keys such as `occurred_at` and `event_time` are not extension fields and are still explicitly rejected under the time contract.
 
-## 安全承诺
+## Security promises
 
-安全承诺只保留三项不泄内容；其余能亮就亮：
+Only three non-disclosure promises are retained; everything else that can be shown is shown:
 
-- 密钥与账号密码不出；
-- 内部事故原文不出；
-- 个人身份真名不出。
+- Keys and account passwords are not disclosed;
+- Internal incident text is not disclosed;
+- Personal identity real names are not disclosed.
 
-另有三条硬承诺：
+Three additional hard promises:
 
-1. **对外零留痕**：对外管道不落盘、不留痕，代码即承诺（`external_pipe.py` 连数据目录都不接，活证见 demo 现象⑤）；
-2. **数据全本地**：所有记忆都躺在你自己的磁盘上，不上传、不同步、不联网；
-3. **开源免费 Apache-2.0**：当前发布物免费采用 Apache-2.0，样例卡全为合成脱敏件，不抄任何真实卡。
+1. **Zero external trace**: the external pipeline writes no disk and leaves no trace; the code is the promise (`external_pipe.py` does not even connect to the data directory; the live evidence is demo phenomenon 5);
+2. **All data local**: all memory stays on your own disk—no upload, no synchronization, no network;
+3. **Free open source under Apache-2.0**: the current release is provided under Apache-2.0, and all sample cards are synthetic and redacted; no real card is copied.
 
-## 教学场景
+## Teaching scenarios
 
-老师用它整理教学重点：一章一叠卡，学期末喊号检索就是现成的复习提纲。学生用它建自己的知识库：上课、刷题、考证随手记，跑通的自动进本事账。教材类知识卡随便上——公式、定理、语法口诀、状态码表，越碎越好检索。
+Teachers use it to organize teaching key points: one chapter, one stack of cards; at the end of the semester, call out numbers to retrieve a ready-made review outline. Students use it to build their own knowledge bases: notes from classes, practice, and certifications; anything that runs successfully enters the capability ledger. Textbook knowledge cards can be used freely—formulas, theorems, grammar mnemonics, status-code tables; the smaller and more fragmented, the easier they are to retrieve.
 
-## 保险声明
+## Insurance declaration
 
-- **默认内置保护机制**：计量表、日限额 + 熔断、脚本巡检、撞墙熔断；这些机制默认装着，保护的是你。
-- **自行拆除保险**：如果你拆除保险并全量放开，后果自行承担。
-- **责任边界**：只对装着保险时的体验负责，不对拆掉保险后的账单负责。
+- **Built-in protection by default**: metering, daily limits + circuit breaker, script inspection, and wall-hit circuit breaker; these mechanisms are installed by default and protect you.
+- **Remove insurance yourself**: if you remove the protection and fully open the system, you bear the consequences.
+- **Responsibility boundary**: responsibility covers the experience with protection installed, not bills after protection is removed.
 
-## 血泪史（警示教材）
+## Lessons learned (warning lesson)
 
-> 「我们踩过日耗 10 亿的坑——所以把保险装进了系统。你不设置也不会烧穿，因为它替你挡着。」
+> Historical experience shows that an unprotected memory system can create unacceptable cost risk, so this component ships with protection by default.
 
-核心理念：**「踩过日耗 10 亿的坑，才配谈记忆系统。」**
+Core principle: **A memory system must ship with protection by default and must not leave cost risk to users.**
 
-## 开源定位
+## Open-source positioning
 
-面向所有人：聪明人要自由（骨架可魔改），要安全的有兜底（默认保护烧不穿）；下限靠设计兜住，上限留给用户。
+For everyone: people who value freedom can modify the skeleton; people who value safety have a backstop (default protection prevents burn-through). The floor is held by design, and the ceiling is left to users.
 
-工具不是魔法，需要动手能力；它提供的是可验证、可改造的骨架，不暗示装了就变天才。
+The tool is not magic and requires hands-on ability; it provides a verifiable, modifiable skeleton and does not imply that installation makes anyone a genius.
 
-口径不立 flag：当前发布物按 Apache-2.0 提供，但不承诺永远免费，也不承诺装了就会怎样。
+No flags are planted in the wording: the current release is provided under Apache-2.0, but it does not promise to be free forever or promise what installation will do.
 
-## 许可证
+## License
 
-Apache License 2.0，见 [LICENSE](LICENSE)。方法重实现自公开的 AstrBot CronJobManager，致敬出处。
+Apache License 2.0; see [LICENSE](LICENSE). The method reimplementation is based on the publicly available AstrBot CronJobManager, with thanks to its source.
